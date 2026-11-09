@@ -265,6 +265,12 @@ export function VisitsProvider({ children }: { children: ReactNode }) {
         const stale: Visit[] = []
         setStore((p) => {
           const serverById = new Map(visits.map((v) => [v.id, v]))
+          // 서버 조회가 비어 있으면(일시적 실패·학교 스코프/RLS 불일치 등) 로컬 방문을 통째로
+          //  지우지 않는다. 빈 결과를 '전부 삭제'로 오인해 콘솔이 비워지는 사고 방지.
+          //  (실제 삭제는 realtime DELETE로 개별 반영됨.)
+          if (serverById.size === 0 && p.visits.length > 0) {
+            return { ...p, links: { ...p.links, ...cloudLinks } }
+          }
           const merged: Visit[] = []
           for (const v of p.visits) {
             const sv = serverById.get(v.id)
@@ -277,8 +283,12 @@ export function VisitsProvider({ children }: { children: ReactNode }) {
               serverById.delete(v.id)
             } else if (keepLocal(v.id)) {
               merged.push(v) // 업로드 전(큐 대기·전송 중) — 보존
+            } else if (v.status === 'done' && Date.now() - v.createdAt < 36 * 3600 * 1000) {
+              // 최근(당일) 완료는 서버 조회에 잠깐 안 잡혀도 유지 — 콘솔 완료 패널 유실 방지.
+              //  오래된 완료는 유지하지 않아 로컬 무한 누적을 막는다. 명시적 삭제는 realtime DELETE가 처리.
+              merged.push(v)
             }
-            // else: 서버에서 삭제된 방문 → 로컬에서도 제거
+            // else: 미완료인데 서버에 없음 → 서버 삭제로 보고 제거
           }
           // 다른 기기가 만든 신규 방문. 단 로컬이 방금 삭제한(삭제 op 업로드 중) id는 되살리지 않음.
           serverById.forEach((v) => { if (!keepLocal(v.id)) merged.push(v) })

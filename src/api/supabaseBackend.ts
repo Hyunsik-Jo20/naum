@@ -102,11 +102,15 @@ function patchToRow(p: Partial<Visit>): Record<string, unknown> {
 
 export async function fetchVisits(): Promise<Visit[]> {
   const sb = supabase!
+  // 최신순으로 — Supabase REST 기본 1000행 상한에서 '오래된 순'이면 방문이 많이 쌓인 학교는
+  //  오늘 방문이 조회에서 빠져(상위 1000=과거) catch-up 재동기화가 당일 완료를 지운다.
+  //  최신순이면 항상 오늘·최근분이 포함된다.
   const { data, error } = await sb
     .from('visits')
     .select('*')
     .eq('school_id', schoolId())
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
+    .limit(1000)
   if (error) {
     console.error('[naum:supabase] fetchVisits', error.message)
     return []
