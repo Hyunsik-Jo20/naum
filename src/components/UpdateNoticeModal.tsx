@@ -1,9 +1,14 @@
-// 업데이트 안내 모달 — 새 버전 첫 진입(로그인/시작) 시 1회 표시. 확인하면 버전 저장.
-import { useState } from 'react'
+// 업데이트 안내 모달 — 새 버전 첫 진입(로그인/시작) 시 "딱 1회"만 표시.
+//  표시되는 즉시 '본 버전'으로 저장한다 → 확인을 누르기 전에 새로고침/이탈/재로그인해도 다시 뜨지 않음.
+import { useEffect, useState } from 'react'
 import { UPDATE_TITLE, UPDATE_VERSION, UPDATE_ITEMS, shouldShowUpdate, markUpdateSeen } from '../data/updates'
 
 export default function UpdateNoticeModal() {
   const [open, setOpen] = useState(() => shouldShowUpdate())
+  // 모달이 한 번이라도 떴으면 즉시 '봤음' 기록(로그인할 때마다 반복 노출 방지).
+  useEffect(() => {
+    if (open) markUpdateSeen()
+  }, [open])
   if (!open) return null
   const close = () => { markUpdateSeen(); setOpen(false) }
 

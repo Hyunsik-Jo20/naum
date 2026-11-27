@@ -8,8 +8,16 @@ import {
   suggestDiseases,
   tileById,
   symptomTiles,
+  treatmentTemplates,
 } from '../data/mock'
-import { loadTreatments, saveTreatments } from '../data/treatments'
+import {
+  loadTreatments,
+  saveTreatments,
+  loadSiteTreats,
+  saveSiteTreats,
+  loadHiddenTreats,
+  saveHiddenTreats,
+} from '../data/treatments'
 import { aiTriage, aiConfigured } from '../data/aiTriage'
 import AiSettingsModal from './AiSettingsModal'
 import VitalsModal from './VitalsModal'
@@ -97,6 +105,9 @@ export default function TreatPanel({
   const [treatOrder, setTreatOrder] = useState<string[]>(() => loadTreatments())
   const [addingTreat, setAddingTreat] = useState(false)
   const [newTreat, setNewTreat] = useState('')
+  const [addSite, setAddSite] = useState(false) // 처치 추가 시 "부위 선택(인체도) 포함" 여부
+  const [siteTreats, setSiteTreats] = useState<string[]>(() => loadSiteTreats()) // 부위 선택형 처치 목록(편집 가능)
+  const [treatEdit, setTreatEdit] = useState(false) // 처치 목록 편집(칩 삭제) 모드
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const [memo, setMemo] = useState('')
   // AI 추천 상태
@@ -148,6 +159,8 @@ export default function TreatPanel({
     const t = newTreat.trim()
     if (!t) return
     if (blockPii(t)) return // 처치명은 클라우드로 감 — 개인정보 차단
+    const hidden = loadHiddenTreats()
+    if (hidden.includes(t)) saveHiddenTreats(hidden.filter((x) => x !== t)) // 숨겼던 기본 항목을 다시 추가 → 숨김 해제
     if (!treatOrder.includes(t)) {
       const next = [...treatOrder]
       const etcIdx = next.indexOf('기타')
@@ -156,8 +169,16 @@ export default function TreatPanel({
       setTreatOrder(next)
       saveTreatments(next)
     }
-    if (!treatments.includes(t)) setTreatments((p) => [...p, t])
+    // "부위 선택 포함"을 켰으면 부위 선택형으로 등록 → 칩이 인체도를 띄우고, 바로 부위 선택 화면을 연다.
+    if (addSite) {
+      setTreatSite(t, true)
+      if (!treatments.includes(t)) setTreatments((p) => [...p, t])
+      setBodyMapKind(t)
+    } else if (!treatments.includes(t)) {
+      setTreatments((p) => [...p, t])
+    }
     setNewTreat('')
+    setAddSite(false)
     setAddingTreat(false)
   }
   function moveTreat(to: number) {
@@ -171,6 +192,17 @@ export default function TreatPanel({
       saveTreatments(next)
       return next
     })
+  }
+  // 처치 목록에서 칩 삭제(이 기기). 기본 템플릿은 숨김 목록에 넣어 재시작 후 다시 살아나지 않게 한다.
+  function deleteTreat(t: string) {
+    setTreatOrder((prev) => {
+      const next = prev.filter((x) => x !== t)
+      saveTreatments(next)
+      return next
+    })
+    setTreatments((p) => p.filter((x) => x !== t && !x.startsWith(`${t} (`))) // 이 방문의 선택/부위도 정리
+    if (siteTreats.includes(t)) setTreatSite(t, false) // 부위 선택형이었으면 해제
+    if (treatmentTemplates.includes(t)) saveHiddenTreats([...loadHiddenTreats(), t]) // 기본 템플릿은 숨김
   }
   function toggleEscort(e: string) {
     setEscort((p) => (p.includes(e) ? p.filter((x) => x !== e) : [...p, e]))
@@ -234,9 +266,18 @@ export default function TreatPanel({
     setVitalsOpen(false)
   }
 
-  // 부위 있는 처치(지혈·밴드·소독) — 인체도로 부위 선택. "지혈 (이마)" 형태로 저장(A안).
-  const SITE_TREATS = ['지혈', '밴드·소독']
-  const isSiteTreat = (t: string) => SITE_TREATS.includes(t)
+  // 부위 있는 처치 — 인체도로 부위 선택. "지혈 (이마)" / "냉·온 찜질 (오른무릎)" 형태로 저장(A안).
+  //  목록은 편집 가능(naum.treatsites): 보건교사가 처치 추가 시 "부위 선택 포함"을 켜면 등록된다.
+  const isSiteTreat = (t: string) => siteTreats.includes(t)
+  // 부위 선택형 설정/해제(지혈·밴드·소독은 본질상 부위 처치라 해제 불가로 잠근다).
+  const LOCKED_SITE = ['지혈', '밴드·소독']
+  function setTreatSite(t: string, on: boolean) {
+    setSiteTreats((prev) => {
+      const next = on ? Array.from(new Set([...prev, t])) : prev.filter((x) => x !== t)
+      saveSiteTreats(next)
+      return next
+    })
+  }
   const hasKind = (kind: string) => treatments.some((x) => x === kind || x.startsWith(`${kind} (`))
   const sitesOf = (kind: string) =>
     treatments.filter((x) => x.startsWith(`${kind} (`)).map((x) => x.slice(kind.length + 2, -1))
@@ -630,8 +671,16 @@ export default function TreatPanel({
         ))}
       </div>
 
-      <div className="sec-label" style={{ marginBottom: 10 }}>
-        처치 <span className="muted-inline">· 여러 개 선택 · 드래그로 순서 변경</span>
+      <div className="sec-label row between" style={{ marginBottom: 10 }}>
+        <span>처치 <span className="muted-inline">· 여러 개 선택 · 드래그로 순서 변경</span></span>
+        <button
+          type="button"
+          className={`btn ghost small ${treatEdit ? 'active' : ''}`}
+          onClick={() => setTreatEdit((v) => !v)}
+          title="처치 칩을 추가·삭제(이 기기에 저장)"
+        >
+          <i className={`ti ${treatEdit ? 'ti-check' : 'ti-pencil'}`} aria-hidden="true" /> {treatEdit ? '편집 완료' : '목록 편집'}
+        </button>
       </div>
       <div className="treat-grid">
         {treatOrder.map((t, i) => {
@@ -658,6 +707,35 @@ export default function TreatPanel({
               : (isSite || isPick) && detailList.length
                 ? `${t} (${detailList.join(', ')})`
                 : t
+          // 편집 모드: 칩을 누르면 선택/모달 대신 삭제(✕)만. 드래그 정렬은 그대로.
+          if (treatEdit) {
+            return (
+              <span
+                key={t}
+                className={`chip drag treat-del ${dragIdx === i ? 'dragging' : ''}`}
+                draggable
+                onDragStart={() => setDragIdx(i)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => moveTreat(i)}
+                onDragEnd={() => setDragIdx(null)}
+                title="드래그로 순서 변경 · ✕ 눌러 목록에서 삭제"
+              >
+                <i className="ti ti-grip-vertical grip" aria-hidden="true" />
+                {label}
+                <button
+                  type="button"
+                  className="treat-x"
+                  aria-label={`${t} 삭제`}
+                  title="이 처치를 목록에서 삭제"
+                  onClick={() => {
+                    if (confirm(`'${t}'을(를) 처치 목록에서 삭제할까요?`)) deleteTreat(t)
+                  }}
+                >
+                  <i className="ti ti-x" aria-hidden="true" />
+                </button>
+              </span>
+            )
+          }
           return (
             <button
               key={t}
@@ -680,16 +758,25 @@ export default function TreatPanel({
         </button>
       </div>
       {addingTreat && (
-        <div className="treat-add-row">
-          <input
-            autoFocus
-            value={newTreat}
-            placeholder="자주 쓰는 처치 이름 (예: 얼음팩, 흡입기)"
-            onChange={(e) => setNewTreat(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && confirmAddTreat()}
-          />
-          <button className="btn small" onClick={confirmAddTreat}>추가</button>
-          <button className="btn ghost small" onClick={() => { setAddingTreat(false); setNewTreat('') }}>취소</button>
+        <div className="treat-add">
+          <div className="treat-add-row">
+            <input
+              autoFocus
+              value={newTreat}
+              placeholder="자주 쓰는 처치 이름 (예: 얼음팩, 냉·온 찜질, 압박붕대)"
+              onChange={(e) => setNewTreat(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && confirmAddTreat()}
+            />
+            <button className="btn small" onClick={confirmAddTreat}>추가</button>
+            <button className="btn ghost small" onClick={() => { setAddingTreat(false); setNewTreat(''); setAddSite(false) }}>취소</button>
+          </div>
+          <label className="row" style={{ gap: 7, marginTop: 8, fontSize: 13, color: 'var(--text-2)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={addSite} onChange={(e) => setAddSite(e.target.checked)} />
+            <span>
+              <i className="ti ti-body-scan" style={{ verticalAlign: -2 }} aria-hidden="true" /> 부위 선택(인체도) 포함
+              <span className="muted-inline"> — 타박상·찜질처럼 “어디에” 처치했는지 기록</span>
+            </span>
+          </label>
         </div>
       )}
       {aiTreats.length > 0 && (
@@ -847,6 +934,21 @@ export default function TreatPanel({
           initialParts={sitesOf(bodyMapKind)}
           onConfirm={(parts) => applyBodyMap(bodyMapKind, parts)}
           onRemove={() => removeBodyMap(bodyMapKind)}
+          onUnsetSite={
+            LOCKED_SITE.includes(bodyMapKind)
+              ? undefined
+              : () => {
+                  const k = bodyMapKind
+                  setTreatSite(k, false) // 부위 선택형 해제 → 단순 토글 칩으로
+                  // 기존 "k (부위)" 항목은 부위 없는 단일 처치 k로 정리
+                  setTreatments((p) => {
+                    const had = p.some((x) => x === k || x.startsWith(`${k} (`))
+                    const rest = p.filter((x) => x !== k && !x.startsWith(`${k} (`))
+                    return had ? [...rest, k] : rest
+                  })
+                  setBodyMapKind(null)
+                }
+          }
           onClose={() => setBodyMapKind(null)}
         />
       )}

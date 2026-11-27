@@ -979,6 +979,18 @@ code.tok { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; f
 .treat-grid .chip.drag .grip { font-size: 13px; color: var(--text-3); margin-right: -2px; }
 .treat-grid .chip.dragging { opacity: 0.45; }
 .treat-grid .chip.add { border-style: dashed; color: var(--text-2); cursor: pointer; }
+/* 목록 편집 모드 — 칩에서 삭제(✕) */
+.treat-grid .chip.treat-del { cursor: grab; border-color: var(--danger, #e5484d); color: var(--text-1); gap: 2px; }
+.treat-grid .chip.treat-del:active { cursor: grabbing; }
+.treat-x {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; margin-left: 4px; padding: 0;
+  border: none; border-radius: 50%; cursor: pointer;
+  background: var(--danger, #e5484d); color: #fff; font-size: 11px; line-height: 1;
+}
+.treat-x:hover { filter: brightness(1.08); }
+.treat-add { margin-bottom: 12px; }
+.treat-add .treat-add-row { margin-bottom: 0; }
 .treat-add-row { display: flex; gap: 8px; margin-bottom: 12px; }
 .treat-add-row input {
   flex: 1;
@@ -1523,6 +1535,7 @@ code.tok { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; f
 .bodymap.tone-danger .bm-zone.on { fill: var(--danger); stroke: var(--danger); }
 .bodymap.tone-info .bm-zone.on { fill: var(--info); stroke: var(--info); }
 .bm-selected { margin-top: 10px; font-size: 14px; color: var(--text-1); text-align: center; }
+.bm-unset { margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--border-2); text-align: center; }
 /* 손가락 상세 선택 — 어느 손가락인지 기록(현장 피드백) */
 .bm-fingers { background: var(--surface-2, var(--bg-2)); border-radius: 12px; padding: 14px; }
 .bm-finger-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }

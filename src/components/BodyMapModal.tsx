@@ -42,12 +42,14 @@ export default function BodyMapModal({
   initialParts,
   onConfirm,
   onRemove,
+  onUnsetSite,
   onClose,
 }: {
   kind: string
   initialParts: string[]
   onConfirm: (parts: string[]) => void
   onRemove: () => void
+  onUnsetSite?: () => void // 있으면 "부위 선택 해제"(이 처치를 단순 토글로 되돌림) 버튼 표시
   onClose: () => void
 }) {
   const [sel, setSel] = useState<string[]>(initialParts)
@@ -130,6 +132,17 @@ export default function BodyMapModal({
           선택: {sel.length ? <b>{sel.join(', ')}</b> : <span className="muted-inline">없음(부위 미지정으로 기록)</span>}
         </div>
 
+        {onUnsetSite && (
+          <div className="bm-unset">
+            <button
+              className="btn ghost small"
+              onClick={onUnsetSite}
+              title="이 처치를 부위 선택 없이 단순 체크로 되돌립니다(이 기기에 저장)."
+            >
+              <i className="ti ti-arrow-back-up" aria-hidden="true" /> 부위 선택 해제(단순 처치로)
+            </button>
+          </div>
+        )}
         <div className="row" style={{ justifyContent: 'space-between', marginTop: 12, gap: 8 }}>
           <button className="btn ghost small" onClick={onRemove} title="이 처치를 제거">
             <i className="ti ti-trash" aria-hidden="true" /> 이 처치 지우기
