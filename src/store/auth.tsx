@@ -158,6 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         if (localStorage.getItem('naum.persistLogin') === '0' && !sessionStorage.getItem('naum.alive')) {
           cacheTokenSession(null)
+          cacheSession(null) // 로그인 유지 OFF면 오프라인 캐시도 비워 아래 캐시복원이 되살리지 않게
           await sb.auth.signOut()
         }
         sessionStorage.setItem('naum.alive', '1')
@@ -174,23 +175,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
       // 2) Supabase 세션(보건교사/교육청)
+      //  콜드 부팅 직후엔 access token이 만료돼 있고(밤새 종료) 네트워크가 아직 안 올라와
+      //  getSession()의 토큰 갱신이 실패 → uid가 비어 올 수 있다. 이때 로그인 화면으로 튕기지 않도록
+      //  오프라인 세션 캐시로 콘솔을 유지하고, 네트워크 복구 시 onAuthStateChange(TOKEN_REFRESHED)가 실세션으로 교체한다.
       const { data } = await sb.auth.getSession()
       const uid = data.session?.user.id
       let s = uid ? await loadProfileSession(uid) : null
-      if (!s && uid) s = loadCachedSession()
+      if (!s) s = loadCachedSession() // uid 없음(오프라인/만료 갱신 대기)도 캐시 복원 — 로그인 유지 OFF면 위에서 캐시를 비워 null
       if (ok) {
         setSession(s)
-        cacheSession(s)
+        if (s) cacheSession(s) // s가 null이면(캐시도 없음) 기존 캐시를 지우지 않는다
         setAuthLoading(false)
       }
     })()
-    const { data: sub } = sb.auth.onAuthStateChange(async (_e, sess) => {
+    const { data: sub } = sb.auth.onAuthStateChange(async (event, sess) => {
       if (loadTokenSession()) return // 토큰 세션 중엔 Supabase 상태로 덮지 않음
-      let s = sess?.user ? await loadProfileSession(sess.user.id) : null
-      if (!s && sess?.user) s = loadCachedSession()
+      // 명시적 로그아웃/무효 토큰일 때만 세션·캐시 제거.
+      if (event === 'SIGNED_OUT') {
+        if (ok) {
+          setSession(null)
+          cacheSession(null)
+          setAuthLoading(false)
+        }
+        return
+      }
+      if (sess?.user) {
+        let s = await loadProfileSession(sess.user.id)
+        if (!s) s = loadCachedSession()
+        if (ok) {
+          if (s) {
+            setSession(s)
+            cacheSession(s)
+          }
+          setAuthLoading(false)
+        }
+        return
+      }
+      // sess 없음이지만 로그아웃은 아님(오프라인 INITIAL_SESSION / 토큰 갱신 대기):
+      //  오프라인 캐시가 있으면 콘솔 유지(로그인 화면으로 튕기지 않게), 없으면 로그인 화면.
+      const cached = loadCachedSession()
       if (ok) {
-        setSession(s)
-        cacheSession(s)
+        if (cached) setSession(cached)
         setAuthLoading(false)
       }
     })
