@@ -123,6 +123,7 @@ export default function TreatPanel({
     () => visit.vitals ?? vitalsFromLegacyTreatments(visit.treatments))
   const [observeOpen, setObserveOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false) // 이름 클릭 → 전체 방문 기록
+  const [handoffHtml, setHandoffHtml] = useState<string | null>(null) // 인계서 — 팝업 대신 앱 내 모달로 표시
   const [symOpen, setSymOpen] = useState(false) // 증상 추가·수정 패널(키오스크 오입력 정정)
   const [timeOpen, setTimeOpen] = useState(false) // 입실·퇴실 시각 수정(당일 누락분 사후 입력)
   const [timeIn, setTimeIn] = useState('')
@@ -362,28 +363,9 @@ export default function TreatPanel({
         ? `<tr><th>이송 방법</th><td>${transport}${escort.length ? ` · 동행: ${escort.join(', ')}` : ''}</td></tr>`
         : ''
     const esc2 = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>보건실 처치 확인서</title>
-<style>
-  body { font-family: '맑은 고딕', sans-serif; margin: 28px; color: #1c1c1a; }
-  h1 { font-size: 20px; text-align: center; margin: 0 0 4px; }
-  .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 18px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { border: 1px solid #999; padding: 8px 10px; text-align: left; vertical-align: top; }
-  th { width: 110px; background: #f2f0ea; font-weight: 700; white-space: nowrap; }
-  .sign { margin-top: 26px; font-size: 13px; display: flex; justify-content: space-between; align-items: flex-end; }
-  .foot { margin-top: 14px; font-size: 11px; color: #777; }
-  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    margin: -10px 0 14px; padding: 9px 12px; border-radius: 8px; background: #eef4ff; font-size: 12px; color: #34549c; }
-  .toolbar button { padding: 7px 18px; border: 0; border-radius: 7px; background: #2c5cc5; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
-  #doc:focus { outline: none; }
-  @media print { body { margin: 12mm; } .toolbar { display: none; } }
-</style></head><body>
-<div class="toolbar no-print">
-  <span>✏️ 내용을 클릭해 인쇄 전에 자유롭게 수정할 수 있습니다 — 수정은 인쇄물에만 반영되고 기록(보건일지)에는 남지 않아요.</span>
-  <button onclick="window.print()">인쇄</button>
-</div>
-<div id="doc" contenteditable="true" spellcheck="false">
-<h1>보건실 처치 확인서</h1>
+    // 팝업(window.open)은 태블릿·모바일에서 기본 차단되므로, 앱 내 모달 + 브라우저 인쇄로 연다.
+    //  (스타일은 index.css의 .handoff-doc / @media print 로 분리, 인쇄 시 이 영역만 출력)
+    const html = `<h1>보건실 처치 확인서</h1>
 <div class="sub">${esc2(sch.name)} 보건실 · 발행 ${new Date().toLocaleString('ko-KR')}</div>
 <table>
   <tr><th>${visit.isStaff ? '교직원' : '학생'}</th><td>${esc2(student ? (visit.isStaff ? student.name : `${student.name} (${classLabel(student)} · ${student.number}번 · ${student.sex})`) : `${visit.grade}학년 · ${visit.sex}`)}</td></tr>
@@ -402,13 +384,8 @@ export default function TreatPanel({
   <span>${esc2(sch.name)}${tel ? ` · ☎ ${esc2(tel)}` : ''}</span>
   <span>보건교사: ______________ (서명)</span>
 </div>
-<div class="foot">본 확인서는 학교 보건실의 응급처치 기록으로, 진단서가 아닙니다. 정확한 진단은 의료기관의 진료에 따릅니다.</div>
-</div>
-</body></html>`
-    const w = window.open('', '_blank', 'width=780,height=920')
-    if (!w) { alert('팝업이 차단되어 인계서를 열 수 없습니다. 브라우저 팝업 허용 후 다시 시도하세요.'); return }
-    w.document.write(html)
-    w.document.close()
+<div class="foot">본 확인서는 학교 보건실의 응급처치 기록으로, 진단서가 아닙니다. 정확한 진단은 의료기관의 진료에 따릅니다.</div>`
+    setHandoffHtml(html)
   }
 
   function buildPatch(): Partial<Visit> {
@@ -910,6 +887,30 @@ export default function TreatPanel({
           entries={history}
           onClose={() => setHistoryOpen(false)}
         />
+      )}
+      {handoffHtml && (
+        <div className="modal-overlay" onClick={() => setHandoffHtml(null)}>
+          <div className="modal handoff-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="row between no-print" style={{ marginBottom: 10, gap: 8 }}>
+              <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+                ✏️ 내용을 눌러 인쇄 전 수정할 수 있어요 — 수정은 인쇄물에만 반영됩니다.
+              </span>
+              <div className="row" style={{ gap: 8, flex: '0 0 auto' }}>
+                <button className="btn primary small" onClick={() => window.print()} title="인쇄 또는 PDF로 저장">
+                  <i className="ti ti-printer" aria-hidden="true" /> 인쇄
+                </button>
+                <button className="btn ghost small" onClick={() => setHandoffHtml(null)}>닫기</button>
+              </div>
+            </div>
+            <div
+              className="handoff-doc"
+              contentEditable
+              spellCheck={false}
+              suppressContentEditableWarning
+              dangerouslySetInnerHTML={{ __html: handoffHtml }}
+            />
+          </div>
+        </div>
       )}
       {vitalsOpen && (
         <VitalsModal

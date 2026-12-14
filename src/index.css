@@ -1536,6 +1536,31 @@ code.tok { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; f
 .bodymap.tone-info .bm-zone.on { fill: var(--info); stroke: var(--info); }
 .bm-selected { margin-top: 10px; font-size: 14px; color: var(--text-1); text-align: center; }
 .bm-unset { margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--border-2); text-align: center; }
+
+/* 인계서(처치 확인서) — 팝업 대신 앱 내 모달 + 브라우저 인쇄 */
+.handoff-modal { max-width: 640px; width: 100%; }
+.handoff-doc {
+  background: #fff; color: #1c1c1a; padding: 20px; border-radius: 8px;
+  border: 0.5px solid var(--border-2); max-height: 68vh; overflow: auto;
+  font-family: '맑은 고딕', 'Malgun Gothic', sans-serif;
+}
+.handoff-doc:focus { outline: none; }
+.handoff-doc h1 { font-size: 20px; text-align: center; margin: 0 0 4px; }
+.handoff-doc .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 18px; }
+.handoff-doc table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.handoff-doc th, .handoff-doc td { border: 1px solid #999; padding: 8px 10px; text-align: left; vertical-align: top; }
+.handoff-doc th { width: 110px; background: #f2f0ea; font-weight: 700; white-space: nowrap; }
+.handoff-doc .sign { margin-top: 26px; font-size: 13px; display: flex; justify-content: space-between; align-items: flex-end; }
+.handoff-doc .foot { margin-top: 14px; font-size: 11px; color: #777; }
+/* 인쇄 시 인계서 영역만 출력(팝업 창 없이) */
+@media print {
+  body * { visibility: hidden !important; }
+  .handoff-doc, .handoff-doc * { visibility: visible !important; }
+  .handoff-doc {
+    position: absolute; left: 0; top: 0; width: 100%;
+    max-height: none; overflow: visible; border: 0; padding: 12mm; border-radius: 0;
+  }
+}
 /* 손가락 상세 선택 — 어느 손가락인지 기록(현장 피드백) */
 .bm-fingers { background: var(--surface-2, var(--bg-2)); border-radius: 12px; padding: 14px; }
 .bm-finger-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
