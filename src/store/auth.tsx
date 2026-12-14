@@ -130,6 +130,16 @@ async function loadProfileSession(userId: string): Promise<Session | null> {
   }
 }
 
+// 콜드 부팅 직후 등 네트워크가 덜 올라온 상태의 "일시적(재시도 가능)" 오류인지 — 진짜 비번/계정 오류와 구분.
+//  Supabase 네트워크 실패는 AuthRetryableFetchError(status 0)로 오고, 잘못된 비번은 status 400이다.
+function isTransientAuthError(e: unknown): boolean {
+  const x = e as { name?: string; status?: number; message?: string } | null
+  if (!x) return false
+  if (x.name === 'AuthRetryableFetchError') return true
+  if (typeof x.status === 'number' && (x.status === 0 || x.status === 429 || x.status >= 500)) return true
+  return /fetch|network|timeout|load failed|failed to fetch/i.test(x.message || '')
+}
+
 const Ctx = createContext<AuthCtx | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -235,8 +245,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!supabase) return '클라우드 인증이 설정되지 않았습니다.'
         if (!email.trim() || !password) return '이메일과 비밀번호를 입력하세요.'
         const prevSch = schoolId() // 로그인 전 이 기기의 학교(미바인딩=demo)
-        const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-        if (error) return '이메일 또는 비밀번호가 올바르지 않습니다.'
+        const em = email.trim()
+        // 콜드 부팅 직후엔 네트워크가 덜 올라와 첫 signIn이 일시적 fetch 오류로 실패할 수 있다
+        //  (= 첫 클릭 '무반응', 재실행/재클릭하면 됨). 진짜 비번 오류가 아니라 일시 오류면 짧게 자동 재시도해
+        //  사용자가 다시 누르지 않아도 첫 시도에 로그인되게 한다.
+        let res = await supabase.auth.signInWithPassword({ email: em, password })
+        for (let attempt = 1; attempt <= 3 && res.error && isTransientAuthError(res.error); attempt++) {
+          await new Promise((r) => setTimeout(r, 500 * attempt)) // 0.5s → 1s → 1.5s
+          res = await supabase.auth.signInWithPassword({ email: em, password })
+        }
+        if (res.error) {
+          return isTransientAuthError(res.error)
+            ? '네트워크 연결이 불안정합니다. 잠시 후 다시 시도해 주세요.'
+            : '이메일 또는 비밀번호가 올바르지 않습니다.'
+        }
+        const { data } = res
         const s = data.user ? await loadProfileSession(data.user.id) : null
         if (!s) return '계정에 역할(프로필)이 설정되어 있지 않습니다. 관리자에게 문의하세요.'
         // 직원(보건교사/교육청) 로그인은 남아있던 교사/학부모 토큰 세션을 반드시 제거한다.
